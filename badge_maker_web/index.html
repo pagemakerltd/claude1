@@ -49,6 +49,14 @@ td img{height:36px;border-radius:4px;vertical-align:middle}
 .hint{color:var(--mut);font-size:12px}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);min-width:340px}
 dialog::backdrop{background:#0008}
+#scVid{width:100%;max-height:48vh;background:#000;border-radius:8px;display:block;object-fit:cover}
+.scgrid{display:grid;gap:14px;grid-template-columns:minmax(280px,1fr) minmax(280px,1fr)}
+@media(max-width:800px){.scgrid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.banner{font-size:22px;font-weight:700;padding:10px 12px;border-radius:8px;color:#fff}
+.banner.ok{background:#15803d}.banner.dup{background:#b45309}.banner.bad{background:#be123c}.banner.idle{background:#64748b}
+.scres{display:flex;gap:12px;margin-top:10px;align-items:flex-start}.scres img{width:110px;height:140px;object-fit:cover;border-radius:6px;background:#ddd}
+.scres div{line-height:1.6}
 #mdlg{width:min(1000px,96vw);max-height:92vh;padding:14px}
 #mdlg .grid2{display:grid;gap:8px 14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
 #mdlg label{display:block;color:var(--mut);font-size:12px;margin-bottom:2px}
@@ -78,7 +86,7 @@ dialog::backdrop{background:#0008}
  <button id="bBackup">สำรองข้อมูล</button><button id="bRestore">กู้คืน</button>
  <input type="file" id="fRestore" accept=".json" hidden>
 </header>
-<nav id="tabs"><button data-t="edit" class="on">1. ออกแบบ Template</button><button data-t="data">2. ข้อมูล</button><button data-t="exp">3. สร้างป้ายแบบ Batch</button></nav>
+<nav id="tabs"><button data-t="edit" class="on">1. ออกแบบ Template</button><button data-t="data">2. ข้อมูล</button><button data-t="exp">3. สร้างป้ายแบบ Batch</button><button data-t="scan">4. สแกนตรวจสอบ</button></nav>
 <main>
 <section id="edit" class="on">
  <div id="stage"><div id="wrap"><canvas id="cv"></canvas><canvas id="ov"></canvas></div></div>
@@ -90,7 +98,7 @@ dialog::backdrop{background:#0008}
   </fieldset>
   <fieldset><legend>ช่องข้อมูล (เพิ่ม/ลบจำนวนจุดได้)</legend>
    <ul id="flist"></ul>
-   <div class="row"><button id="aText">＋ ข้อความ</button><button id="aImg">＋ รูปภาพ</button><button id="aCopy">ทำซ้ำ</button><button id="aDel" class="danger">ลบ</button></div>
+   <div class="row"><button id="aText">＋ ข้อความ</button><button id="aImg">＋ รูปภาพ</button><button id="aQr">＋ QR Code</button><button id="aCopy">ทำซ้ำ</button><button id="aDel" class="danger">ลบ</button></div>
   </fieldset>
   <fieldset id="props" disabled><legend>คุณสมบัติของช่องที่เลือก</legend>
    <div class="row"><label>ชื่อช่อง</label><input type="text" id="p_name"></div>
@@ -106,6 +114,12 @@ dialog::backdrop{background:#0008}
     <div class="row"><label style="width:auto"><input type="checkbox" id="p_wrap"> ตัดบรรทัดอัตโนมัติ</label></div>
     <div class="row"><label>ข้อความตั้งต้น</label><input type="text" id="p_default"></div>
    </div>
+   <div id="pQr">
+    <div class="row"><label>ค่าใน QR</label><input type="text" id="p_qrTpl" placeholder="เช่น {รหัส} หรือ https://x.com/{รหัส}"></div>
+    <div class="hint" style="margin:0 0 4px 70px">ใส่ชื่อช่องในปีกกา { } ได้ · แนะนำให้ใส่เฉพาะรหัส ไม่ใส่ข้อมูลส่วนตัว</div>
+    <div class="row"><label>ระดับแก้ไข</label><select id="p_qrEcc"><option value="L">L (ต่ำ ลายน้อย)</option><option value="M">M (กลาง)</option><option value="Q">Q (สูง)</option><option value="H">H (สูงสุด)</option></select></div>
+    <div class="row"><label>ขอบขาว</label><input type="number" id="p_qrMargin" min="0" max="8"><input type="color" id="p_qrColor"></div>
+   </div>
    <div id="pImg">
     <div class="row"><label>การจัดรูป</label><select id="p_fit"><option value="cover">cover (ตัดเต็มกรอบ)</option><option value="contain">contain (เห็นครบ)</option><option value="stretch">stretch (ยืด)</option></select></div>
     <div class="row"><label>รูปทรง</label><select id="p_shape"><option value="rect">สี่เหลี่ยม</option><option value="round">มุมมน</option><option value="ellipse">วงกลม/วงรี</option></select></div>
@@ -116,10 +130,25 @@ dialog::backdrop{background:#0008}
 </section>
 <section id="data"><div class="pad">
  <div class="bar"><button id="dAdd" class="primary">＋ เพิ่มแถว</button><button id="dEdit">แก้ไข</button><button id="dDel" class="danger">ลบที่เลือก</button>
- <button id="dFiles">นำเข้ารูปหลายไฟล์…</button><button id="dFolder">นำเข้าทั้งโฟลเดอร์…</button><button id="dCsv">นำเข้า CSV…</button><button id="dMatch" class="primary">🔗 จับคู่ CSV + รูปภาพ…</button>
+ <button id="dFiles">นำเข้ารูปหลายไฟล์…</button><button id="dFolder">นำเข้าทั้งโฟลเดอร์…</button><button id="dCsv">นำเข้า CSV…</button><button id="dGen">🎲 สร้างรหัสไม่ซ้ำ…</button><button id="dMatch" class="primary">🔗 จับคู่ CSV + รูปภาพ…</button>
  <input type="file" id="fFolder" accept="image/*" multiple webkitdirectory hidden><input type="file" id="fFiles" accept="image/*" multiple hidden><input type="file" id="fCsv" accept=".csv" hidden><input type="file" id="fCsvImgs" accept="image/*" multiple hidden></div>
  <div class="hint" style="margin-bottom:8px">ข้อมูลเก็บแยกตาม Template ในเบราว์เซอร์นี้ (IndexedDB) · คลิกแถวเพื่อเลือก (Ctrl/Shift เลือกหลายแถว) · ดับเบิลคลิกเพื่อแก้ไข · นำเข้ารูป: ชื่อไฟล์ → ช่องข้อความแรก, รูป → ช่องรูปแรก</div>
  <table id="tbl"></table>
+</div></section>
+<section id="scan"><div class="pad">
+ <div class="scgrid">
+  <div class="card">
+   <div class="row"><button id="scStart" class="primary">📷 เปิดกล้อง</button><button id="scStop" style="display:none">ปิดกล้อง</button></div>
+   <div class="row"><label>จับคู่กับช่อง</label><select id="scKey" style="flex:1"></select></div>
+   <div class="row"><label style="width:auto"><input type="checkbox" id="scZero" checked> D01 = D1</label><label style="width:auto"><input type="checkbox" id="scAuto" checked> บันทึกเช็คอินอัตโนมัติ</label></div>
+   <video id="scVid" playsinline muted></video><canvas id="scCv" hidden></canvas>
+   <div class="row" style="margin-top:8px"><input type="text" id="scManual" placeholder="หรือพิมพ์ / ยิงรหัสจากเครื่องสแกน USB แล้วกด Enter"></div>
+   <div class="hint">กล้องใช้ได้เมื่อเปิดผ่าน https หรือ localhost (ถ้าเปิดไฟล์จากเครื่องตรงๆ อาจไม่ได้)</div>
+  </div>
+  <div class="card"><div class="banner idle" id="scBanner">รอสแกน…</div><div class="scres" id="scRes"></div></div>
+ </div>
+ <div class="card"><div class="row"><b>เช็คอินล่าสุด</b><span class="hint" id="scCount"></span><span style="flex:1"></span><button id="scExport">ส่งออก CSV</button><button id="scClear" class="danger">ล้างประวัติเช็คอิน</button></div>
+  <div style="overflow:auto;max-height:34vh"><table id="scLog"></table></div></div>
 </div></section>
 <section id="exp"><div class="pad">
  <div class="card"><h3>เลือกข้อมูล</h3>
@@ -146,6 +175,7 @@ dialog::backdrop{background:#0008}
 <input type="file" id="mCsv" accept=".csv,.txt" hidden><input type="file" id="mImgs" accept="image/*" multiple hidden><input type="file" id="mDir" accept="image/*" multiple webkitdirectory hidden>
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 
+<script src="vendor/qrcode.js"></script><script src="vendor/qrcode_UTF8.js"></script><script src="vendor/jsQR.js"></script>
 <script>
 "use strict";
 /* ============ tiny IndexedDB ============ */
@@ -215,6 +245,7 @@ const S = {tpl: null, sel: null, recs: [], selRows: new Set(), scale: 1};
 function newField(kind, name, w, h) {
   const f = {id: uid(), type: kind, name, x: Math.round(w / 10), y: Math.round(h / 10), w: Math.round(w / 2), h: kind === "text" ? Math.round(h / 8) : Math.round(w / 3), default: ""};
   if (kind === "text") Object.assign(f, {font: "Tahoma", size: Math.max(12, Math.round(h / 20)), color: "#000000", bold: false, italic: false, align: "center", valign: "middle", autofit: true, wrap: false});
+  else if (kind === "qr") Object.assign(f, {qrTpl: "", qrEcc: "M", qrMargin: 2, qrColor: "#000000"});
   else Object.assign(f, {fit: "cover", shape: "rect"});
   return f;
 }
@@ -268,6 +299,14 @@ function drawImg(ctx, f, bm) {
   }
   ctx.restore();
 }
+if (window.qrcode && qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs["UTF-8"]) qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+const qrValue = (f, data) => (f.qrTpl || "").replace(/\{([^}]+)\}/g, (_, k) => data[k.trim()] ?? "");
+function drawQr(ctx, f, text) {
+  let qr; try { qr = qrcode(0, f.qrEcc || "M"); qr.addData(text); qr.make(); } catch { return; }
+  const n = qr.getModuleCount(), m = Math.max(0, +f.qrMargin || 0), size = Math.min(f.w, f.h), ox = f.x + (f.w - size) / 2, oy = f.y + (f.h - size) / 2, cell = size / (n + 2 * m);
+  ctx.fillStyle = "#fff"; ctx.fillRect(ox, oy, size, size); ctx.fillStyle = f.qrColor || "#000";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(ox + (c + m) * cell, oy + (r + m) * cell, cell + 0.6, cell + 0.6);
+}
 async function renderCard(tpl, data, canvas, preview, scale = 1) {
   canvas.width = Math.round(tpl.width * scale); canvas.height = Math.round(tpl.height * scale);
   const ctx = canvas.getContext("2d");
@@ -275,6 +314,7 @@ async function renderCard(tpl, data, canvas, preview, scale = 1) {
   ctx.fillStyle = tpl.bgColor; ctx.fillRect(0, 0, tpl.width, tpl.height);
   if (tpl.bgImage) { const bm = await getBitmap(tpl.bgImage); if (bm) { const k = Math.max(tpl.width / bm.width, tpl.height / bm.height); ctx.drawImage(bm, (tpl.width - bm.width * k) / 2, (tpl.height - bm.height * k) / 2, bm.width * k, bm.height * k); } }
   for (const f of tpl.fields) {
+    if (f.type === "qr") { let v = qrValue(f, data); if (!v.trim() && preview) v = "SAMPLE-123"; if (v.trim()) drawQr(ctx, f, v); continue; }
     const val = data[f.name] || f.default || "";
     if (f.type === "text") {
       const t = val || (preview ? f.name : "");
@@ -313,7 +353,8 @@ async function doRedraw() {
 }
 window.addEventListener("resize", redraw);
 
-const P = ["name","x","y","w","h","font","size","color","align","valign","default","fit","shape"];
+const P = ["name","x","y","w","h","font","size","color","align","valign","default","fit","shape","qrTpl","qrEcc","qrMargin","qrColor"];
+const icon = f => f.type === "text" ? "🔤 " : f.type === "qr" ? "🔳 " : "🖼 ";
 function loadTplUI() {
   const t = S.tpl;
   $("sizeLbl").textContent = t ? `${t.width}×${t.height} px (${(t.width / t.dpi * 25.4).toFixed(1)}×${(t.height / t.dpi * 25.4).toFixed(1)} mm @ ${t.dpi} dpi)` : "";
@@ -321,7 +362,7 @@ function loadTplUI() {
   const ul = $("flist"); ul.innerHTML = "";
   (t?.fields || []).forEach(f => {
     const li = document.createElement("li");
-    li.textContent = (f.type === "text" ? "🔤 " : "🖼 ") + f.name;
+    li.textContent = icon(f) + f.name;
     if (f === S.sel) li.className = "on";
     li.onclick = () => { S.sel = f; loadTplUI(); redraw(); };
     ul.appendChild(li);
@@ -331,6 +372,7 @@ function loadTplUI() {
   if (!f) return;
   $("pText").style.display = f.type === "text" ? "" : "none";
   $("pImg").style.display = f.type === "image" ? "" : "none";
+  $("pQr").style.display = f.type === "qr" ? "" : "none";
   for (const k of P) if ($("p_" + k) && f[k] !== undefined) $("p_" + k).value = f[k];
   for (const k of ["bold","italic","autofit","wrap"]) $("p_" + k).checked = !!f[k];
 }
@@ -342,7 +384,8 @@ for (const k of P) $("p_" + k).addEventListener("input", async e => {
     v = v.trim();
     if (!v || S.tpl.fields.some(o => o !== f && o.name === v)) return;
     for (const r of S.recs) if (f.name in r.data) { r.data[v] = r.data[f.name]; delete r.data[f.name]; await DB.put("records", r); }
-    f.name = v; [...$("flist").children][S.tpl.fields.indexOf(f)].textContent = (f.type === "text" ? "🔤 " : "🖼 ") + v;
+    const oldN = f.name; f.name = v; for (const q of S.tpl.fields) if (q.type === "qr") q.qrTpl = (q.qrTpl || "").split("{" + oldN + "}").join("{" + v + "}");
+    [...$("flist").children][S.tpl.fields.indexOf(f)].textContent = icon(f) + v;
   }
   f[k] = v; saveTpl(); redraw();
 });
@@ -367,13 +410,15 @@ $("fFont").onchange = async e => {
 };
 function addField(kind) {
   if (!S.tpl) return toast("สร้าง Template ก่อน");
-  const base = kind === "text" ? "text" : "photo"; let n = 1;
+  const base = kind === "text" ? "text" : kind === "qr" ? "qr" : "photo"; let n = 1;
   while (S.tpl.fields.some(f => f.name === base + n)) n++;
   const f = newField(kind, base + n, S.tpl.width, S.tpl.height);
+  if (kind === "qr") { const k = S.tpl.fields.find(x => x.type === "text"); f.qrTpl = k ? `{${k.name}}` : ""; }
   S.tpl.fields.push(f); S.sel = f; saveTpl(); loadTplUI(); redraw();
 }
 $("aText").onclick = () => addField("text");
 $("aImg").onclick = () => addField("image");
+$("aQr").onclick = () => addField("qr");
 $("aCopy").onclick = () => {
   const o = S.sel; if (!o) return;
   const f = {...o, id: uid()}, base = o.name.replace(/\d+$/, "") || o.name; let n = 2;
@@ -472,18 +517,20 @@ $("tabs").onclick = e => {
   const t = e.target.dataset?.t; if (!t) return;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === e.target));
   document.querySelectorAll("main>section").forEach(s => s.classList.toggle("on", s.id === t));
-  if (t === "edit") redraw(); if (t === "data") renderTable(); if (t === "exp") refreshExport();
+  if (t !== "scan") stopCam();
+  if (t === "edit") redraw(); if (t === "data") renderTable(); if (t === "exp") refreshExport(); if (t === "scan") refreshScan();
 };
 
 /* ============ data ============ */
 async function renderTable() {
   const t = S.tpl, tb = $("tbl");
   if (!t) { tb.innerHTML = ""; return; }
-  let h = "<tr><th>#</th>" + t.fields.map(f => `<th>${f.type === "image" ? "🖼 " : ""}${f.name}</th>`).join("") + "</tr>";
+  const df = t.fields.filter(f => f.type !== "qr");
+  let h = "<tr><th>#</th>" + df.map(f => `<th>${f.type === "image" ? "🖼 " : ""}${f.name}</th>`).join("") + "</tr>";
   const urls = {};
   for (const r of S.recs) for (const f of t.fields) if (f.type === "image" && r.data[f.name]) { const b = await DB.get("blobs", r.data[f.name]); if (b) urls[r.data[f.name]] = URL.createObjectURL(b); }
   S.recs.forEach((r, i) => {
-    h += `<tr data-id="${r.id}" class="${S.selRows.has(r.id) ? "sel" : ""}"><td>${i + 1}</td>` + t.fields.map(f => f.type === "image"
+    h += `<tr data-id="${r.id}" class="${S.selRows.has(r.id) ? "sel" : ""}"><td>${i + 1}</td>` + df.map(f => f.type === "image"
       ? `<td>${urls[r.data[f.name]] ? `<img src="${urls[r.data[f.name]]}">` : ""}</td>` : `<td>${(r.data[f.name] || "").replace(/</g, "&lt;")}</td>`).join("") + "</tr>";
   });
   tb.innerHTML = h;
@@ -501,11 +548,11 @@ $("tbl").addEventListener("dblclick", e => { const tr = e.target.closest("tr[dat
 function editRecord(rec) {
   const t = S.tpl; if (!t || !t.fields.length) return toast("ต้องมีช่องข้อมูลใน Template ก่อน");
   const data = {...(rec?.data || {})}, files = {};
-  dialog(t.fields.map(f => f.type === "text"
+  dialog(t.fields.filter(f => f.type !== "qr").map(f => f.type === "text"
     ? `<div class="row"><label>${f.name}</label><input type="text" name="f_${f.id}" value="${(data[f.name] || "").replace(/"/g, "&quot;")}"></div>`
     : `<div class="row"><label>${f.name}</label><input type="file" accept="image/*" name="f_${f.id}"><span class="hint">${data[f.name] ? "(มีรูปแล้ว)" : ""}</span></div>`).join(""),
   async form => {
-    for (const f of t.fields) {
+    for (const f of t.fields.filter(x => x.type !== "qr")) {
       const el = form.elements["f_" + f.id];
       if (f.type === "text") data[f.name] = el.value;
       else if (el.files[0]) data[f.name] = await storeBlob(el.files[0]);
@@ -684,6 +731,139 @@ async function mImport() {
   $("mdlg").close(); await loadRecs(); renderTable(); redraw();
   toast(`นำเข้า ${n} แถว` + (skipped ? ` (ข้าม ${skipped} แถวที่ไม่มีรูป)` : ""));
 }
+
+
+/* ============ สร้างรหัสไม่ซ้ำ ============ */
+function genRandom(len, alpha, mix) {
+  for (;;) { const a = new Uint32Array(len); crypto.getRandomValues(a); let s = ""; for (const x of a) s += alpha[x % alpha.length];
+    if (!mix || (/[0-9]/.test(s) && /[A-Z]/.test(s))) return s; }
+}
+$("dGen").onclick = () => {
+  const t = S.tpl, tf = (t?.fields || []).filter(f => f.type === "text");
+  if (!tf.length) return toast("Template ต้องมีช่องข้อความอย่างน้อย 1 ช่อง (ไว้เก็บรหัส)");
+  const guess = tf.find(f => /รหัส|id|code|no/i.test(f.name)) || tf[0];
+  dialog(`<div style="display:grid;gap:8px;min-width:320px">
+   <div><label>เก็บรหัสในช่อง</label><select name="fld" id="gFld">${tf.map(f => `<option${f === guess ? " selected" : ""}>${esc(f.name)}</option>`).join("")}</select></div>
+   <div style="display:flex;gap:8px"><div style="flex:1"><label>จำนวนหลัก (ไม่รวมคำนำหน้า)</label><input type="number" name="len" id="gLen" min="1" max="32" value="6"></div><div style="flex:1"><label>คำนำหน้า (ถ้ามี)</label><input type="text" name="pre" id="gPre" placeholder="เช่น EMP-"></div></div>
+   <div><label>ตัวอักขระ</label><select name="set" id="gSet"><option value="num">ตัวเลขอย่างเดียว (0-9)</option><option value="alnum">ตัวเลข + ตัวอักษร (A-Z)</option></select></div>
+   <div id="gAlnum" style="display:none"><label style="display:block"><input type="checkbox" name="mix" id="gMix" checked> ต้องมีทั้งตัวเลขและตัวอักษรอย่างน้อยอย่างละตัว</label>
+     <label style="display:block"><input type="checkbox" name="clean" id="gClean" checked> ตัดตัวที่อ่านสับสน (0 O 1 I)</label></div>
+   <div style="display:flex;gap:8px"><div style="flex:1"><label>รูปแบบ</label><select name="mode" id="gMode"><option value="rand">สุ่ม (เดาไม่ได้)</option><option value="seq">เรียงลำดับ (เฉพาะตัวเลข)</option></select></div><div style="flex:1"><label>เริ่มที่ (เมื่อเรียงลำดับ)</label><input type="number" name="start" id="gStart" min="0" value="1"></div></div>
+   <div><label>สร้างให้แถว</label><select name="scope" id="gScope"><option value="empty">เฉพาะแถวที่ช่องนี้ยังว่าง</option><option value="all">ทุกแถว (เขียนทับของเดิม)</option>${S.selRows.size ? `<option value="sel">เฉพาะแถวที่เลือก (${S.selRows.size})</option>` : ""}</select></div>
+   <div id="gInfo" class="hint"></div></div>`, async f => {
+    const fld = f.fld.value, len = Math.max(1, Math.min(32, +f.len.value || 6)), pre = f.pre.value, alnum = f.set.value === "alnum", seq = f.mode.value === "seq" && !alnum;
+    let alpha = "0123456789"; if (alnum) alpha += "ABCDEFGHIJKLMNOPQRSTUVWXYZ"; if (alnum && f.clean.checked) alpha = alpha.replace(/[01OI]/g, "");
+    const mix = alnum && f.mix.checked && len >= 2, scope = f.scope.value;
+    const target = S.recs.filter(r => scope === "all" || (scope === "sel" ? S.selRows.has(r.id) : !String(r.data[fld] ?? "").trim()));
+    if (!target.length) return toast("ไม่มีแถวที่ต้องสร้างรหัส");
+    const tset = new Set(target.map(r => r.id)), taken = new Set(S.recs.filter(r => !tset.has(r.id)).map(r => String(r.data[fld] ?? "").trim().toUpperCase()).filter(Boolean));
+    const cap = Math.pow(alpha.length, len);
+    if (target.length > cap * 0.9) return toast(`จำนวนหลักน้อยเกินไป: ${len} หลักได้ไม่เกิน ${cap.toLocaleString()} รหัส แต่ต้องการ ${target.length}`);
+    let n = Math.max(0, +f.start.value || 0), made = 0, tries = 0;
+    for (const r of target) {
+      let code;
+      for (;;) {
+        if (seq) { code = String(n++).padStart(len, "0"); if (code.length > len) return toast("เลขเรียงลำดับเกินจำนวนหลักที่กำหนด"); }
+        else code = genRandom(len, alpha, mix);
+        if (!taken.has((pre + code).toUpperCase())) break;
+        if (++tries > 200000) return toast("สุ่มรหัสไม่ซ้ำไม่สำเร็จ ลองเพิ่มจำนวนหลัก");
+      }
+      taken.add((pre + code).toUpperCase()); r.data[fld] = pre + code; await DB.put("records", r); made++;
+    }
+    await loadRecs(); renderTable(); redraw(); toast(`สร้างรหัส ${made} รายการ เช่น ${pre}${target[0].data[fld].slice(pre.length)}`);
+  }, "สร้างรหัส");
+  const upd = () => { const alnum = $("gSet").value === "alnum"; $("gAlnum").style.display = alnum ? "" : "none";
+    if (alnum && $("gMode").value === "seq") $("gMode").value = "rand"; $("gMode").querySelector('[value=seq]').disabled = alnum;
+    let a = alnum ? 36 : 10; if (alnum && $("gClean").checked) a = 32; const len = +$("gLen").value || 0;
+    $("gInfo").textContent = `ได้สูงสุดประมาณ ${Math.pow(a, len).toExponential(2).replace("e+", " × 10^")} รหัส · ตัวอย่าง: ${$("gPre").value}${len ? (alnum ? genRandom(Math.min(len, 32), "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".replace($("gClean").checked ? /[01OI]/g : /$^/, ""), false) : genRandom(Math.min(len, 32), "0123456789", false)) : ""}`; };
+  $("dlgForm").oninput = upd; $("dlgForm").onchange = upd; upd();
+};
+
+/* ============ สแกน QR ตรวจสอบบัตร ============ */
+const SC = {stream: null, timer: 0, det: null, last: "", lastT: 0, busy: false, url: null};
+const scNorm = s => { const t = String(s ?? "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, ""); return $("scZero").checked ? t.replace(/\d+/g, m => m.replace(/^0+(?=\d)/, "")) : t; };
+function refreshScan() {
+  const t = S.tpl, tf = (t?.fields || []).filter(f => f.type === "text"), qrKey = (t?.fields || []).find(f => f.type === "qr")?.qrTpl?.match(/\{([^}]+)\}/)?.[1]?.trim(), cur = $("scKey").value;
+  $("scKey").innerHTML = tf.map(f => `<option>${esc(f.name)}</option>`).join("");
+  $("scKey").value = [cur, qrKey].find(v => v && tf.some(f => f.name === v)) ?? tf[0]?.name ?? "";
+  renderScanLog();
+}
+function scExtract(code) { // ถ้า QR เป็น URL/ข้อความที่มีตัวแปร ให้ดึงเฉพาะส่วนรหัสออกมา
+  const key = $("scKey").value, q = S.tpl.fields.find(f => f.type === "qr" && (f.qrTpl || "").includes("{" + key + "}"));
+  if (q) {
+    let re = "^"; for (const p of q.qrTpl.split(/(\{[^}]+\})/)) { const m = p.match(/^\{([^}]+)\}$/); re += m ? (m[1].trim() === key ? "(.+?)" : ".*?") : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+    const mm = code.match(new RegExp(re + "$")); if (mm) return mm[1];
+  }
+  return code;
+}
+function beep(ok) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = ok ? 880 : 220; g.gain.value = 0.15; o.start(); o.stop(a.currentTime + (ok ? 0.12 : 0.35)); } catch {} navigator.vibrate?.(ok ? 60 : [90, 60, 90]); }
+const fmtT = iso => new Date(iso).toLocaleString("th-TH", {dateStyle: "short", timeStyle: "medium"});
+async function showRes(kind, title, rec, extra) {
+  $("scBanner").className = "banner " + kind; $("scBanner").textContent = title;
+  let html = "";
+  if (rec) {
+    const imgF = S.tpl.fields.find(f => f.type === "image" && rec.data[f.name]); let u = "";
+    if (SC.url) { URL.revokeObjectURL(SC.url); SC.url = null; }
+    if (imgF) { const b = await DB.get("blobs", rec.data[imgF.name]); if (b) u = SC.url = URL.createObjectURL(b); }
+    html = (u ? `<img src="${u}">` : "") + `<div>${S.tpl.fields.filter(f => f.type === "text").map(f => `<div><span class="hint">${esc(f.name)}:</span> <b>${esc(rec.data[f.name] ?? "")}</b></div>`).join("")}${extra ? `<div class="hint">${extra}</div>` : ""}</div>`;
+  } else html = `<div class="hint">${extra || ""}</div>`;
+  $("scRes").innerHTML = html;
+}
+async function handleCode(raw) {
+  raw = String(raw).trim(); const now = Date.now(); if (!raw) return;
+  const same = raw === SC.last && now - SC.lastT < 2500; SC.last = raw; SC.lastT = now; if (same) return; // ถือบัตรค้างหน้ากล้อง = สแกนครั้งเดียว
+  const fld = $("scKey").value; if (!fld) return toast("Template ไม่มีช่องข้อความให้จับคู่");
+  const key = scExtract(raw), k = scNorm(key), hits = k ? S.recs.filter(r => scNorm(r.data[fld]) === k) : [];
+  if (!hits.length) { await showRes("bad", "✘ ไม่พบข้อมูล", null, `รหัสที่สแกน: ${esc(key)}`); beep(false); return; }
+  const r = hits[0], prev = r.checkins || [], extra = (hits.length > 1 ? `⚠ พบรหัสนี้ซ้ำ ${hits.length} รายการ ใช้รายการแรก<br>` : "") + (prev.length ? `เช็คอินแล้ว ${prev.length} ครั้ง ล่าสุด ${fmtT(prev[prev.length - 1])}` : "");
+  if ($("scAuto").checked) { r.checkins = [...prev, new Date().toISOString()]; await DB.put("records", r); }
+  await showRes(prev.length ? "dup" : "ok", prev.length ? "⚠ สแกนซ้ำ — เคยเช็คอินแล้ว" : "✔ ผ่าน — ข้อมูลถูกต้อง", r, extra);
+  beep(!prev.length); renderScanLog();
+}
+async function startCam() {
+  if (SC.stream) return;
+  try { SC.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: "environment"}}, audio: false}); }
+  catch (e) { return toast("เปิดกล้องไม่ได้: " + (location.protocol === "file:" ? "ต้องเปิดผ่าน https หรือ localhost" : e.message)); }
+  const v = $("scVid"); v.srcObject = SC.stream; await v.play().catch(() => {});
+  SC.det = window.BarcodeDetector ? new BarcodeDetector({formats: ["qr_code"]}) : null;
+  $("scStart").style.display = "none"; $("scStop").style.display = ""; tick();
+}
+function stopCam() {
+  clearTimeout(SC.timer); if (SC.stream) { SC.stream.getTracks().forEach(t => t.stop()); SC.stream = null; }
+  $("scVid").srcObject = null; $("scStart").style.display = ""; $("scStop").style.display = "none";
+}
+async function tick() {
+  if (!SC.stream) return; const v = $("scVid");
+  if (v.readyState >= 2 && v.videoWidth && !SC.busy) {
+    SC.busy = true;
+    try {
+      let code = "";
+      if (SC.det) code = (await SC.det.detect(v))[0]?.rawValue || "";
+      if (!code) { const cv = $("scCv"), k = Math.min(1, 640 / v.videoWidth); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+        const c = cv.getContext("2d", {willReadFrequently: true}); c.drawImage(v, 0, 0, cv.width, cv.height); const im = c.getImageData(0, 0, cv.width, cv.height); code = jsQR(im.data, im.width, im.height)?.data || ""; }
+      if (code) await handleCode(code);
+    } catch (e) { console.warn(e); }
+    SC.busy = false;
+  }
+  SC.timer = setTimeout(tick, 150);
+}
+$("scStart").onclick = startCam; $("scStop").onclick = stopCam;
+$("scManual").addEventListener("keydown", e => { if (e.key === "Enter") { SC.last = ""; handleCode(e.target.value); e.target.value = ""; } });
+function scanRows() {
+  const out = []; for (const r of S.recs) for (const t of r.checkins || []) out.push({t, r}); return out.sort((a, b) => b.t.localeCompare(a.t));
+}
+function renderScanLog() {
+  const tf = (S.tpl?.fields || []).filter(f => f.type === "text"), rows = scanRows(), done = S.recs.filter(r => r.checkins?.length).length;
+  $("scCount").textContent = `เช็คอินแล้ว ${done} / ${S.recs.length} คน (บันทึก ${rows.length} ครั้ง)`;
+  $("scLog").innerHTML = `<tr><th>เวลา</th>${tf.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr>` + rows.slice(0, 40).map(x => `<tr><td>${fmtT(x.t)}</td>${tf.map(f => `<td>${esc(x.r.data[f.name] ?? "")}</td>`).join("")}</tr>`).join("");
+}
+$("scExport").onclick = () => {
+  const tf = (S.tpl?.fields || []).filter(f => f.type === "text"), rows = scanRows(); if (!rows.length) return toast("ยังไม่มีประวัติเช็คอิน");
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = "﻿" + [["เวลา", ...tf.map(f => f.name)].map(q).join(",")].concat(rows.map(x => [x.t, ...tf.map(f => x.r.data[f.name])].map(q).join(","))).join("\r\n");
+  download(new Blob([csv], {type: "text/csv"}), `checkin-${new Date().toISOString().slice(0, 10)}.csv`);
+};
+$("scClear").onclick = async () => { if (!confirm("ล้างประวัติเช็คอินทั้งหมดของ Template นี้?")) return; for (const r of S.recs) if (r.checkins) { delete r.checkins; await DB.put("records", r); } renderScanLog(); toast("ล้างแล้ว"); };
 
 /* ============ export ============ */
 function refreshExport() {
