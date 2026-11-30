@@ -389,19 +389,20 @@ function mapRow(row, want) { // คืนค่า {key: value} ตามชื�
 const truthy = v => !/^(0|no|n|false|ไม่|ไม่มี|ยกเว้น)$/i.test(String(v).trim());
 function pickFile(cb) { const f = $("fImp"); f.onchange = async () => { const file = f.files[0]; f.value = ""; if (!file) return; try { cb(await readSheet(file)); } catch (err) { console.error(err); toast("อ่านไฟล์ไม่ได้: " + err.message); } }; f.click(); }
 function sampleFile(name, rows) { const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Sheet1"); XLSX.writeFile(wb, name); }
+const noMatch = (rows, need) => rows.length ? `นำเข้าไม่ได้: ไม่พบคอลัมน์ "${need}" ในไฟล์ (หัวคอลัมน์ที่พบ: ${Object.keys(rows[0]).join(", ")}) — แถวแรกของไฟล์ต้องเป็นหัวคอลัมน์` : "ไฟล์ไม่มีข้อมูล";
 async function importCust(rows) {
   let n = 0; const exist = new Map(S.cust.map(c => [c.name, c]));
   for (const r of rows) { const m = mapRow(r, ["name", "addr", "tax", "branch", "phone", "email", "credit"]); if (!String(m.name || "").trim()) continue;
     const old = exist.get(m.name.trim()), rec = {...(old || {}), name: m.name.trim(), addr: m.addr ?? old?.addr ?? "", tax: m.tax ?? old?.tax ?? "", branch: m.branch ?? old?.branch ?? "", phone: m.phone ?? old?.phone ?? "", email: m.email ?? old?.email ?? "", credit: +m.credit || old?.credit || 0};
     await DB.put("customers", rec); n++; }
-  await loadAll(); renderCust(); toast(`นำเข้า/อัปเดตลูกค้า ${n} ราย (ชื่อซ้ำจะอัปเดตของเดิม)`);
+  await loadAll(); renderCust(); toast(n ? `นำเข้า/อัปเดตลูกค้า ${n} ราย (ชื่อซ้ำจะอัปเดตของเดิม)` : noMatch(rows, "ชื่อ"));
 }
 async function importProd(rows) {
   let n = 0; const exist = new Map(S.prod.map(p => [p.name, p]));
   for (const r of rows) { const m = mapRow(r, ["name", "code", "unit", "price", "vat"]); if (!String(m.name || "").trim()) continue;
     const old = exist.get(m.name.trim());
     await DB.put("products", {...(old || {}), name: m.name.trim(), code: m.code ?? old?.code ?? "", unit: m.unit ?? old?.unit ?? "", price: m.price !== undefined ? (parseFloat(String(m.price).replace(/,/g, "")) || 0) : (old?.price || 0), vat: m.vat !== undefined ? truthy(m.vat) : (old?.vat !== false)}); n++; }
-  await loadAll(); renderProd(); toast(`นำเข้า/อัปเดตสินค้า ${n} รายการ`);
+  await loadAll(); renderProd(); toast(n ? `นำเข้า/อัปเดตสินค้า ${n} รายการ` : noMatch(rows, "ชื่อ"));
 }
 function rowsToItems(rows) {
   const items = [];
@@ -411,7 +412,7 @@ function rowsToItems(rows) {
       disc: parseFloat(ds.replace(/[%,]/g, "")) || 0, discT: ds.includes("%") || !ds ? "pct" : "amt", vat: m.vat === undefined ? true : truthy(m.vat)}); }
   return items;
 }
-$("iImport").onclick = () => pickFile(rows => { const it = rowsToItems(rows); if (!it.length) return toast("ไม่พบคอลัมน์ 'ชื่อ/รายการ' ในไฟล์"); S.doc.items = [...S.doc.items.filter(x => x.name || x.price), ...it]; renderItems(); toast(`นำเข้า ${it.length} รายการ`); });
+$("iImport").onclick = () => pickFile(rows => { const it = rowsToItems(rows); if (!it.length) return toast(noMatch(rows, "รายการ")); S.doc.items = [...S.doc.items.filter(x => x.name || x.price), ...it]; renderItems(); toast(`นำเข้า ${it.length} รายการ`); });
 // นำเข้าเอกสารหลายใบ: 1 แถว = 1 รายการ, แถวที่มี "กลุ่ม/เลขที่อ้างอิง" เดียวกันรวมเป็นเอกสารเดียว
 $("dImport").onclick = () => dialog(`<div class="f"><label>ประเภทเอกสารที่จะสร้าง</label><select name="t">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
  <p class="hint">ไฟล์ 1 แถว = 1 รายการสินค้า คอลัมน์: <b>กลุ่ม</b> (แถวที่ค่าเหมือนกันจะรวมเป็นเอกสารใบเดียว), <b>ลูกค้า</b>, <b>วันที่</b> (ไม่บังคับ), <b>ชื่อ/รายการ, จำนวน, หน่วย, ราคา, ส่วนลด, VAT</b><br>ถ้าไม่มีคอลัมน์ "กลุ่ม" จะรวมตามชื่อลูกค้า</p>`, f => { const type = f.t.value; pickFile(rows => importDocs(rows, type)); }, "เลือกไฟล์…");
