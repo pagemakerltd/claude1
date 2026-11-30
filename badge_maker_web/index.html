@@ -565,15 +565,22 @@ async function finishCsv(imgs) {
 }
 
 /* ============ จับคู่ CSV กับรูปภาพ ============ */
-const M = {rows: [], headers: [], files: [], res: [], urls: new Map(), csvName: ""};
+const M = {rows: [], headers: [], files: [], res: [], urls: new Map(), csvName: "", zero: true};
 const IMG_EXT = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i;
-const mNorm = s => String(s ?? "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, "");
+const mNorm = s => { let t = String(s ?? "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, "");
+  return M.zero ? t.replace(/\d+/g, m => m.replace(/^0+(?=\d)/, "")) : t; };   // D01 = D001 = D1
+function hasToken(hay, kb) { // "contains" แบบไม่ให้ d1 ไปชน d10 / ad1x : ตัวเลขต้องไม่ติดกับตัวเลขอื่น
+  for (let i = hay.indexOf(kb); i >= 0; i = hay.indexOf(kb, i + 1)) {
+    const before = hay[i - 1], after = hay[i + kb.length];
+    if ((!/\d/.test(kb[0]) || !/\d/.test(before ?? "")) && (!/\d/.test(kb[kb.length - 1]) || !/\d/.test(after ?? ""))) return true;
+  } return false;
+}
 const fileBase = n => n.replace(/\.[^.]+$/, "");
 function keyBase(v) { const k = String(v ?? "").trim().replace(/^.*[\\/]/, ""); return IMG_EXT.test(k) ? fileBase(k) : k; }
 function findFile(v, mode) {
   const kb = mNorm(keyBase(v)); if (!kb) return null;
   if (mode === "exact") return M.files.find(f => mNorm(fileBase(f.name)) === kb) || null;
-  const c = M.files.filter(f => mNorm(fileBase(f.name)).includes(kb));            // contains
+  const c = M.files.filter(f => hasToken(mNorm(fileBase(f.name)), kb));            // contains
   return c.sort((a, b) => a.name.length - b.name.length)[0] || null;
 }
 function guessKeyCol(mode) { // เลือกคอลัมน์ที่จับคู่ได้มากที่สุด
@@ -610,13 +617,14 @@ function mRender(full) {
   const mode = old("mMode") || "exact";
   const cfg = `<div class="grid2" style="margin-top:10px">
     <div><label>วิธีจับคู่ชื่อรูปกับข้อมูล</label><select id="mMode"><option value="exact"${mode === "exact" ? " selected" : ""}>ตรงกันทั้งชื่อ (ไม่รวมนามสกุล ไม่สนตัวพิมพ์/ช่องว่าง)</option><option value="contains"${mode === "contains" ? " selected" : ""}>ชื่อรูป "มี" ค่าในคอลัมน์อยู่ข้างใน (เช่น 001 ↔ 001_สมชาย.jpg)</option></select></div>
+    <div><label>&nbsp;</label><label style="color:var(--ink);font-size:13px"><input type="checkbox" id="mZero"${old("mZero") === undefined || document.getElementById("mZero").checked ? " checked" : ""}> ถือว่า D01 = D1 (ไม่สนเลข 0 นำหน้า)</label></div>
     ${imf.map(f => `<div><label>ช่องรูป "${esc(f.name)}" ← ใช้คอลัมน์</label><select data-img="${f.id}">${optsH(old("mi_" + f.id) ?? M.keys?.[f.id] ?? "", "(ไม่ใส่รูป)")}</select></div>`).join("")}
     ${tf.map(f => `<div><label>ช่องข้อความ "${esc(f.name)}" ← คอลัมน์</label><select data-txt="${f.id}">${optsH(M.txt?.[f.id] ?? M.headers.find(h => mNorm(h) === mNorm(f.name)) ?? "", "(ไม่นำเข้า)")}</select></div>`).join("")}</div>`;
   if (full || !$("mCfg").innerHTML) $("mCfg").innerHTML = cfg;
   mCompute();
 }
 function mReadCfg() {
-  M.mode = $("mMode").value; M.keys = {}; M.txt = {};
+  M.mode = $("mMode").value; M.zero = $("mZero").checked; M.keys = {}; M.txt = {};
   document.querySelectorAll("#mCfg [data-img]").forEach(e => M.keys[e.dataset.img] = e.value);
   document.querySelectorAll("#mCfg [data-txt]").forEach(e => M.txt[e.dataset.txt] = e.value);
 }
@@ -653,7 +661,7 @@ const addImgs = e => { const fs = [...e.target.files].filter(f => f.type.startsW
 $("mImgs").onchange = addImgs; $("mDir").onchange = addImgs;
 function mAutoKey() { // เดาคอลัมน์ที่ใช้จับคู่ให้อัตโนมัติ เมื่อมีทั้ง CSV และรูป
   if (!M.rows.length || !M.files.length) return;
-  const mode = $("mMode")?.value || "exact", best = guessKeyCol(mode);
+  M.zero = $("mZero")?.checked ?? true; const mode = $("mMode")?.value || "exact", best = guessKeyCol(mode);
   document.querySelectorAll("#mCfg [data-img]").forEach((e, i) => { if (!e.value || i === 0) e.value = best; });
   // ช่องข้อความที่ชื่อไม่ตรงกับหัวคอลัมน์ ให้เรียงเติมจากคอลัมน์ที่ยังไม่ถูกใช้ (ปรับเองได้)
   const used = new Set([...document.querySelectorAll("#mCfg select")].map(e => e.value).filter(Boolean)), free = M.headers.filter(h => !used.has(h));
