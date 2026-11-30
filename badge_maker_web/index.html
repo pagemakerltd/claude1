@@ -49,6 +49,14 @@ td img{height:36px;border-radius:4px;vertical-align:middle}
 .hint{color:var(--mut);font-size:12px}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);min-width:340px}
 dialog::backdrop{background:#0008}
+#mdlg{width:min(1000px,96vw);max-height:92vh;padding:14px}
+#mdlg .grid2{display:grid;gap:8px 14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+#mdlg label{display:block;color:var(--mut);font-size:12px;margin-bottom:2px}
+#mdlg select{width:100%}
+#mdlg .sc{overflow:auto;max-height:36vh;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+#mdlg img.th{height:34px;width:34px;object-fit:cover;border-radius:4px;vertical-align:middle}
+#mdlg .ok{color:#15803d}#mdlg .bad{color:var(--danger)}
+#mdlg tr.miss td{background:color-mix(in srgb,var(--danger) 10%,transparent)}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:8px 16px;border-radius:8px;display:none}
 #printarea{display:none}
 @media print{
@@ -108,7 +116,7 @@ dialog::backdrop{background:#0008}
 </section>
 <section id="data"><div class="pad">
  <div class="bar"><button id="dAdd" class="primary">＋ เพิ่มแถว</button><button id="dEdit">แก้ไข</button><button id="dDel" class="danger">ลบที่เลือก</button>
- <button id="dFiles">นำเข้ารูปหลายไฟล์…</button><button id="dFolder">นำเข้าทั้งโฟลเดอร์…</button><button id="dCsv">นำเข้า CSV…</button>
+ <button id="dFiles">นำเข้ารูปหลายไฟล์…</button><button id="dFolder">นำเข้าทั้งโฟลเดอร์…</button><button id="dCsv">นำเข้า CSV…</button><button id="dMatch" class="primary">🔗 จับคู่ CSV + รูปภาพ…</button>
  <input type="file" id="fFolder" accept="image/*" multiple webkitdirectory hidden><input type="file" id="fFiles" accept="image/*" multiple hidden><input type="file" id="fCsv" accept=".csv" hidden><input type="file" id="fCsvImgs" accept="image/*" multiple hidden></div>
  <div class="hint" style="margin-bottom:8px">ข้อมูลเก็บแยกตาม Template ในเบราว์เซอร์นี้ (IndexedDB) · คลิกแถวเพื่อเลือก (Ctrl/Shift เลือกหลายแถว) · ดับเบิลคลิกเพื่อแก้ไข · นำเข้ารูป: ชื่อไฟล์ → ช่องข้อความแรก, รูป → ช่องรูปแรก</div>
  <table id="tbl"></table>
@@ -134,6 +142,8 @@ dialog::backdrop{background:#0008}
 </main>
 <div id="printarea"></div>
 <div id="toast"></div>
+<dialog id="mdlg"><div id="mBody"></div></dialog>
+<input type="file" id="mCsv" accept=".csv,.txt" hidden><input type="file" id="mImgs" accept="image/*" multiple hidden><input type="file" id="mDir" accept="image/*" multiple webkitdirectory hidden>
 <dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
 
 <script>
@@ -552,6 +562,119 @@ async function finishCsv(imgs) {
     if (Object.keys(d).length) { await DB.put("records", {tid: S.tpl.id, data: d}); n++; }
   }
   csvText = null; await loadRecs(); renderTable(); redraw(); toast(`นำเข้า ${n} แถว`);
+}
+
+/* ============ จับคู่ CSV กับรูปภาพ ============ */
+const M = {rows: [], headers: [], files: [], res: [], urls: new Map(), csvName: ""};
+const IMG_EXT = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/i;
+const mNorm = s => String(s ?? "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, "");
+const fileBase = n => n.replace(/\.[^.]+$/, "");
+function keyBase(v) { const k = String(v ?? "").trim().replace(/^.*[\\/]/, ""); return IMG_EXT.test(k) ? fileBase(k) : k; }
+function findFile(v, mode) {
+  const kb = mNorm(keyBase(v)); if (!kb) return null;
+  if (mode === "exact") return M.files.find(f => mNorm(fileBase(f.name)) === kb) || null;
+  const c = M.files.filter(f => mNorm(fileBase(f.name)).includes(kb));            // contains
+  return c.sort((a, b) => a.name.length - b.name.length)[0] || null;
+}
+function guessKeyCol(mode) { // เลือกคอลัมน์ที่จับคู่ได้มากที่สุด
+  let best = "", bn = -1;
+  for (const h of M.headers) { const n = M.rows.filter(r => findFile(r[h], mode)).length; if (n > bn) { bn = n; best = h; } }
+  return best;
+}
+function mOpen() {
+  if (!S.tpl) return toast("สร้าง Template ก่อน");
+  if (!S.tpl.fields.some(f => f.type === "image")) return toast("Template นี้ยังไม่มีช่องรูปภาพ");
+  Object.assign(M, {rows: [], headers: [], files: [], res: []}); M.urls.forEach(u => URL.revokeObjectURL(u)); M.urls.clear();
+  mRender(true); $("mdlg").showModal();
+}
+$("dMatch").onclick = mOpen;
+const optsH = (sel, blank) => `<option value="">${blank}</option>` + M.headers.map(h => `<option value="${esc(h)}"${h === sel ? " selected" : ""}>${esc(h)}</option>`).join("");
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function mRender(full) {
+  const t = S.tpl, tf = t.fields.filter(f => f.type === "text"), imf = t.fields.filter(f => f.type === "image");
+  if (full) {
+    const sel = (id, v) => ($(id)?.value ?? v);
+    $("mBody").innerHTML = `<h3 style="margin:0 0 8px">จับคู่ข้อมูล CSV กับรูปภาพ</h3>
+     <div class="bar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button id="mPickCsv">1) เลือกไฟล์ CSV…</button><span class="hint" id="mCsvInfo">ยังไม่ได้เลือก</span>
+      <button id="mPickImgs">2) เลือกรูป (หลายไฟล์)…</button><button id="mPickDir">หรือทั้งโฟลเดอร์…</button><span class="hint" id="mImgInfo">ยังไม่ได้เลือก</span></div>
+     <div id="mCfg"></div><div id="mSum" style="margin-top:8px"></div><div class="sc" id="mTbl"></div>
+     <div style="display:flex;gap:8px;justify-content:space-between;margin-top:10px;align-items:center"><label style="margin:0;display:flex;gap:6px"><input type="checkbox" id="mAll" checked> นำเข้าแถวที่ยังไม่มีรูปด้วย</label>
+      <span><button id="mCancel">ปิด</button> <button class="primary" id="mGo">นำเข้า</button></span></div>`;
+    $("mPickCsv").onclick = () => $("mCsv").click(); $("mPickImgs").onclick = () => $("mImgs").click(); $("mPickDir").onclick = () => $("mDir").click();
+    $("mCancel").onclick = () => $("mdlg").close(); $("mGo").onclick = mImport;
+  }
+  $("mCsvInfo").textContent = M.rows.length ? `${M.csvName}: ${M.rows.length} แถว, ${M.headers.length} คอลัมน์` : "ยังไม่ได้เลือก";
+  $("mImgInfo").textContent = M.files.length ? `${M.files.length} รูป` : "ยังไม่ได้เลือก";
+  if (!M.rows.length) { $("mCfg").innerHTML = ""; $("mSum").innerHTML = ""; $("mTbl").innerHTML = ""; return; }
+  const old = id => document.getElementById(id)?.value;
+  const mode = old("mMode") || "exact";
+  const cfg = `<div class="grid2" style="margin-top:10px">
+    <div><label>วิธีจับคู่ชื่อรูปกับข้อมูล</label><select id="mMode"><option value="exact"${mode === "exact" ? " selected" : ""}>ตรงกันทั้งชื่อ (ไม่รวมนามสกุล ไม่สนตัวพิมพ์/ช่องว่าง)</option><option value="contains"${mode === "contains" ? " selected" : ""}>ชื่อรูป "มี" ค่าในคอลัมน์อยู่ข้างใน (เช่น 001 ↔ 001_สมชาย.jpg)</option></select></div>
+    ${imf.map(f => `<div><label>ช่องรูป "${esc(f.name)}" ← ใช้คอลัมน์</label><select data-img="${f.id}">${optsH(old("mi_" + f.id) ?? M.keys?.[f.id] ?? "", "(ไม่ใส่รูป)")}</select></div>`).join("")}
+    ${tf.map(f => `<div><label>ช่องข้อความ "${esc(f.name)}" ← คอลัมน์</label><select data-txt="${f.id}">${optsH(M.txt?.[f.id] ?? M.headers.find(h => mNorm(h) === mNorm(f.name)) ?? "", "(ไม่นำเข้า)")}</select></div>`).join("")}</div>`;
+  if (full || !$("mCfg").innerHTML) $("mCfg").innerHTML = cfg;
+  mCompute();
+}
+function mReadCfg() {
+  M.mode = $("mMode").value; M.keys = {}; M.txt = {};
+  document.querySelectorAll("#mCfg [data-img]").forEach(e => M.keys[e.dataset.img] = e.value);
+  document.querySelectorAll("#mCfg [data-txt]").forEach(e => M.txt[e.dataset.txt] = e.value);
+}
+function mCompute() {
+  mReadCfg();
+  const t = S.tpl, imf = t.fields.filter(f => f.type === "image"), tf = t.fields.filter(f => f.type === "text");
+  M.res = M.rows.map(r => Object.fromEntries(imf.map(f => [f.id, M.keys[f.id] ? findFile(r[M.keys[f.id]], M.mode) : null])));
+  const used = new Set(); let ok = 0, miss = 0, dup = 0; const cnt = new Map();
+  M.res.forEach(r => { const got = imf.filter(f => M.keys[f.id]), has = got.filter(f => r[f.id]); if (got.length && has.length === got.length) ok++; else if (got.length) miss++;
+    has.forEach(f => { used.add(r[f.id]); cnt.set(r[f.id], (cnt.get(r[f.id]) || 0) + 1); }); });
+  cnt.forEach(n => { if (n > 1) dup++; });
+  const unused = M.files.filter(f => !used.has(f));
+  $("mSum").innerHTML = `<b class="ok">✔ จับคู่ได้ ${ok}</b> · <b class="${miss ? "bad" : ""}">✘ ไม่พบรูป ${miss}</b> · รูปที่ไม่ถูกใช้ ${unused.length}${dup ? ` · <span class="bad">รูปที่ถูกใช้ซ้ำหลายแถว ${dup}</span>` : ""}`
+    + (unused.length ? `<div class="hint">รูปที่ไม่ถูกใช้: ${unused.slice(0, 12).map(f => esc(f.name)).join(", ")}${unused.length > 12 ? " …" : ""}</div>` : "");
+  const url = f => { if (!M.urls.has(f)) M.urls.set(f, URL.createObjectURL(f)); return M.urls.get(f); };
+  const showT = tf.filter(f => M.txt[f.id]).slice(0, 3);
+  $("mTbl").innerHTML = `<table><tr><th>#</th>${showT.map(f => `<th>${esc(f.name)}</th>`).join("")}${imf.map(f => `<th>${esc(f.name)}</th>`).join("")}</tr>` +
+    M.rows.slice(0, 300).map((r, i) => { const res = M.res[i], bad = imf.some(f => M.keys[f.id] && !res[f.id]);
+      return `<tr class="${bad ? "miss" : ""}"><td>${i + 1}</td>${showT.map(f => `<td>${esc(r[M.txt[f.id]])}</td>`).join("")}${imf.map(f => `<td>${res[f.id] ? `<img class="th" src="${url(res[f.id])}"> <span class="hint">${esc(res[f.id].name)}</span>` : (M.keys[f.id] ? `<span class="bad">✘ ไม่พบ "${esc(r[M.keys[f.id]])}"</span>` : "")}</td>`).join("")}</tr>`; }).join("") +
+    `</table>${M.rows.length > 300 ? `<div class="hint" style="padding:6px">แสดง 300 แถวแรก (นำเข้าครบทุกแถว)</div>` : ""}`;
+}
+$("mdlg").addEventListener("change", e => { if (e.target.closest("#mCfg")) mCompute(); });
+async function decodeCsvFile(f) { const b = await f.arrayBuffer(); let t; try { t = new TextDecoder("utf-8", {fatal: true}).decode(b); } catch { t = new TextDecoder("windows-874").decode(b); } return t.replace(/^\uFEFF/, ""); }
+$("mCsv").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  const rows = parseCSV(await decodeCsvFile(f)); if (rows.length < 2) return toast("ไฟล์ CSV ไม่มีข้อมูล");
+  M.headers = rows[0].map(h => h.trim()); M.csvName = f.name;
+  M.rows = rows.slice(1).map(r => Object.fromEntries(M.headers.map((h, i) => [h, (r[i] ?? "").trim()])));
+  M.keys = null; M.txt = null; mRender(true); mAutoKey();
+};
+const addImgs = e => { const fs = [...e.target.files].filter(f => f.type.startsWith("image/")); e.target.value = ""; if (!fs.length) return;
+  const have = new Set(M.files.map(f => f.name + f.size)); M.files = [...M.files, ...fs.filter(f => !have.has(f.name + f.size))].sort((a, b) => a.name.localeCompare(b.name));
+  M.rows.length ? (mRender(false), mAutoKey()) : mRender(false); };
+$("mImgs").onchange = addImgs; $("mDir").onchange = addImgs;
+function mAutoKey() { // เดาคอลัมน์ที่ใช้จับคู่ให้อัตโนมัติ เมื่อมีทั้ง CSV และรูป
+  if (!M.rows.length || !M.files.length) return;
+  const mode = $("mMode")?.value || "exact", best = guessKeyCol(mode);
+  document.querySelectorAll("#mCfg [data-img]").forEach((e, i) => { if (!e.value || i === 0) e.value = best; });
+  // ช่องข้อความที่ชื่อไม่ตรงกับหัวคอลัมน์ ให้เรียงเติมจากคอลัมน์ที่ยังไม่ถูกใช้ (ปรับเองได้)
+  const used = new Set([...document.querySelectorAll("#mCfg select")].map(e => e.value).filter(Boolean)), free = M.headers.filter(h => !used.has(h));
+  document.querySelectorAll("#mCfg [data-txt]").forEach(e => { if (!e.value && free.length) e.value = free.shift(); });
+  mCompute();
+}
+async function mImport() {
+  mReadCfg(); const t = S.tpl, imf = t.fields.filter(f => f.type === "image"), tf = t.fields.filter(f => f.type === "text");
+  const keepMiss = $("mAll").checked, cache = new Map(); let n = 0, skipped = 0;
+  $("mGo").disabled = true;
+  for (let i = 0; i < M.rows.length; i++) {
+    const row = M.rows[i], res = M.res[i], data = {};
+    for (const f of tf) if (M.txt[f.id]) data[f.name] = row[M.txt[f.id]] ?? "";
+    let any = false;
+    for (const f of imf) { const file = res[f.id]; if (!file) continue; any = true;
+      if (!cache.has(file)) cache.set(file, await storeBlob(file)); data[f.name] = cache.get(file); }
+    if (!any && !keepMiss && imf.some(f => M.keys[f.id])) { skipped++; continue; }
+    await DB.put("records", {tid: t.id, data}); n++;
+  }
+  $("mdlg").close(); await loadRecs(); renderTable(); redraw();
+  toast(`นำเข้า ${n} แถว` + (skipped ? ` (ข้าม ${skipped} แถวที่ไม่มีรูป)` : ""));
 }
 
 /* ============ export ============ */
