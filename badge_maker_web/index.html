@@ -49,6 +49,7 @@ td img{height:36px;border-radius:4px;vertical-align:middle}
 .hint{color:var(--mut);font-size:12px}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);min-width:340px}
 dialog::backdrop{background:#0008}
+.alg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}.alg button{padding:5px 2px;font-size:12.5px}
 #scVid{width:100%;max-height:48vh;background:#000;border-radius:8px;display:block;object-fit:cover}
 .scgrid{display:grid;gap:14px;grid-template-columns:minmax(280px,1fr) minmax(280px,1fr)}
 @media(max-width:800px){.scgrid{grid-template-columns:1fr}}
@@ -99,6 +100,16 @@ dialog::backdrop{background:#0008}
   <fieldset><legend>ช่องข้อมูล (เพิ่ม/ลบจำนวนจุดได้)</legend>
    <ul id="flist"></ul>
    <div class="row"><button id="aText">＋ ข้อความ</button><button id="aImg">＋ รูปภาพ</button><button id="aQr">＋ QR Code</button><button id="aCopy">ทำซ้ำ</button><button id="aDel" class="danger">ลบ</button></div>
+  </fieldset>
+  <fieldset id="alignBox"><legend>จัดตำแหน่ง (Align)</legend>
+   <div class="row"><label style="width:auto">จัดตาม</label><select id="alTarget" style="flex:1"></select></div>
+   <div class="alg">
+    <button data-al="l" title="ชิดซ้าย">⇤ ซ้าย</button><button data-al="ch" title="กึ่งกลางแนวนอน">↔ กลาง</button><button data-al="r" title="ชิดขวา">⇥ ขวา</button>
+    <button data-al="t" title="ชิดบน">⤒ บน</button><button data-al="cv" title="กึ่งกลางแนวตั้ง">↕ กลาง</button><button data-al="b" title="ชิดล่าง">⤓ ล่าง</button>
+    <button data-al="dh" title="กระจายระยะห่างแนวนอน (เลือก ≥3 ชิ้น)">⇔ กระจายนอน</button><button data-al="dv" title="กระจายระยะห่างแนวตั้ง (เลือก ≥3 ชิ้น)">⇕ กระจายตั้ง</button><button id="aAll">เลือกทั้งหมด</button>
+    <button data-al="sw" title="ปรับความกว้างเท่ากับเป้าหมาย">↔ กว้างเท่ากัน</button><button data-al="sh" title="ปรับความสูงเท่ากับเป้าหมาย">↕ สูงเท่ากัน</button>
+   </div>
+   <div class="hint">เลือกหลายชิ้น: กด Shift หรือ Ctrl ค้างแล้วคลิกบนป้าย/รายการ (หรือ Ctrl+A) · เป้าหมาย "พื้นหลัง" = จัดแต่ละชิ้นเทียบกรอบป้าย, "กรอบรวม" = จัดชิ้นที่เลือกเข้าหากัน, หรือเลือกวัตถุอ้างอิง (ตัวอ้างอิงจะไม่ขยับ)</div>
   </fieldset>
   <fieldset id="props" disabled><legend>คุณสมบัติของช่องที่เลือก</legend>
    <div class="row"><label>ชื่อช่อง</label><input type="text" id="p_name"></div>
@@ -12674,7 +12685,7 @@ async function loadSavedFonts() {
 }
 
 /* ============ state ============ */
-const S = {tpl: null, sel: null, recs: [], selRows: new Set(), scale: 1};
+const S = {ms: new Set(), tpl: null, sel: null, recs: [], selRows: new Set(), scale: 1};
 function newField(kind, name, w, h) {
   const f = {id: uid(), type: kind, name, x: Math.round(w / 10), y: Math.round(h / 10), w: Math.round(w / 2), h: kind === "text" ? Math.round(h / 8) : Math.round(w / 3), default: ""};
   if (kind === "text") Object.assign(f, {font: "Tahoma", size: Math.max(12, Math.round(h / 20)), color: "#000000", bold: false, italic: false, align: "center", valign: "middle", autofit: true, wrap: false});
@@ -12779,26 +12790,29 @@ async function doRedraw() {
   ov.width = t.width; ov.height = t.height; ov.style.width = cw + "px"; ov.style.height = ch + "px";
   const c = ov.getContext("2d"), px = 1 / S.scale;
   for (const f of t.fields) {
-    const on = f === S.sel;
+    const on = S.ms.has(f);
     c.strokeStyle = on ? "#e11d48" : "#2563eb"; c.lineWidth = (on ? 2.5 : 1.5) * px;
     c.setLineDash(on ? [] : [6 * px, 4 * px]); c.strokeRect(f.x, f.y, f.w, f.h);
-    if (on) { c.fillStyle = "#e11d48"; c.fillRect(f.x + f.w - 8 * px, f.y + f.h - 8 * px, 16 * px, 16 * px); }
+    if (on && S.ms.size === 1) { c.fillStyle = "#e11d48"; c.fillRect(f.x + f.w - 8 * px, f.y + f.h - 8 * px, 16 * px, 16 * px); }
   }
 }
 window.addEventListener("resize", redraw);
 
 const P = ["name","x","y","w","h","font","size","color","align","valign","default","fit","shape","qrTpl","qrEcc","qrMargin","qrColor"];
+function selectOnly(f) { S.sel = f || null; S.ms = new Set(f ? [f] : []); }
+function toggleSel(f) { if (S.ms.has(f)) { S.ms.delete(f); if (S.sel === f) S.sel = [...S.ms].pop() || null; } else { S.ms.add(f); S.sel = f; } }
 const icon = f => f.type === "text" ? "🔤 " : f.type === "qr" ? "🔳 " : "🖼 ";
 function loadTplUI() {
   const t = S.tpl;
   $("sizeLbl").textContent = t ? `${t.width}×${t.height} px (${(t.width / t.dpi * 25.4).toFixed(1)}×${(t.height / t.dpi * 25.4).toFixed(1)} mm @ ${t.dpi} dpi)` : "";
   if (t) $("bgColor").value = t.bgColor;
+  refreshAlignTargets();
   const ul = $("flist"); ul.innerHTML = "";
   (t?.fields || []).forEach(f => {
     const li = document.createElement("li");
     li.textContent = icon(f) + f.name;
-    if (f === S.sel) li.className = "on";
-    li.onclick = () => { S.sel = f; loadTplUI(); redraw(); };
+    if (S.ms.has(f)) li.className = "on";
+    li.onclick = e => { e.shiftKey || e.ctrlKey || e.metaKey ? toggleSel(f) : selectOnly(f); loadTplUI(); redraw(); };
     ul.appendChild(li);
   });
   const f = S.sel;
@@ -12848,7 +12862,7 @@ function addField(kind) {
   while (S.tpl.fields.some(f => f.name === base + n)) n++;
   const f = newField(kind, base + n, S.tpl.width, S.tpl.height);
   if (kind === "qr") { const k = S.tpl.fields.find(x => x.type === "text"); f.qrTpl = k ? `{${k.name}}` : ""; }
-  S.tpl.fields.push(f); S.sel = f; saveTpl(); loadTplUI(); redraw();
+  S.tpl.fields.push(f); selectOnly(f); saveTpl(); loadTplUI(); redraw();
 }
 $("aText").onclick = () => addField("text");
 $("aImg").onclick = () => addField("image");
@@ -12858,21 +12872,23 @@ $("aCopy").onclick = () => {
   const f = {...o, id: uid()}, base = o.name.replace(/\d+$/, "") || o.name; let n = 2;
   while (S.tpl.fields.some(x => x.name === base + n)) n++;
   f.name = base + n; f.x += 20; f.y += 20;
-  S.tpl.fields.push(f); S.sel = f; saveTpl(); loadTplUI(); redraw();
+  S.tpl.fields.push(f); selectOnly(f); saveTpl(); loadTplUI(); redraw();
 };
-$("aDel").onclick = () => { if (S.sel && confirm(`ลบช่อง '${S.sel.name}' ?`)) { S.tpl.fields = S.tpl.fields.filter(f => f !== S.sel); S.sel = null; saveTpl(); loadTplUI(); redraw(); } };
+$("aDel").onclick = () => { if (S.ms.size && confirm(S.ms.size > 1 ? `ลบ ${S.ms.size} ช่องที่เลือก?` : `ลบช่อง '${S.sel.name}' ?`)) { S.tpl.fields = S.tpl.fields.filter(f => !S.ms.has(f)); selectOnly(null); saveTpl(); loadTplUI(); redraw(); } };
 
 /* canvas drag / resize */
 let drag = null;
 const ovp = e => { const r = $("ov").getBoundingClientRect(); return [(e.clientX - r.left) / S.scale, (e.clientY - r.top) / S.scale]; };
 $("ov").addEventListener("pointerdown", e => {
   if (!S.tpl) return;
-  const [x, y] = ovp(e), hs = 14 / S.scale, f0 = S.sel;
-  if (f0 && Math.abs(x - (f0.x + f0.w)) < hs && Math.abs(y - (f0.y + f0.h)) < hs) drag = {k: "r", x, y, w: f0.w, h: f0.h};
+  const [x, y] = ovp(e), hs = 14 / S.scale, f0 = S.sel, multi = e.shiftKey || e.ctrlKey || e.metaKey;
+  if (f0 && S.ms.size === 1 && Math.abs(x - (f0.x + f0.w)) < hs && Math.abs(y - (f0.y + f0.h)) < hs) drag = {k: "r", x, y, w: f0.w, h: f0.h};
   else {
     const hit = [...S.tpl.fields].reverse().find(f => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h);
-    S.sel = hit || null; loadTplUI();
-    drag = hit ? {k: "m", x, y, fx: hit.x, fy: hit.y} : null;
+    if (multi) { if (hit) toggleSel(hit); } else if (!hit || !S.ms.has(hit)) selectOnly(hit);  // คลิกชิ้นที่เลือกอยู่แล้ว = ลากทั้งกลุ่ม
+    else S.sel = hit;
+    loadTplUI();
+    drag = S.ms.size && hit && S.ms.has(hit) ? {k: "m", x, y, starts: [...S.ms].map(f => [f, f.x, f.y])} : null;
   }
   if (drag) $("ov").setPointerCapture(e.pointerId);
   redraw();
@@ -12880,17 +12896,53 @@ $("ov").addEventListener("pointerdown", e => {
 $("ov").addEventListener("pointermove", e => {
   if (!drag || !S.sel) return;
   const [x, y] = ovp(e), f = S.sel;
-  if (drag.k === "m") { f.x = Math.round(drag.fx + x - drag.x); f.y = Math.round(drag.fy + y - drag.y); }
+  if (drag.k === "m") for (const [g, gx, gy] of drag.starts) { g.x = Math.round(gx + x - drag.x); g.y = Math.round(gy + y - drag.y); }
   else { f.w = Math.max(10, Math.round(drag.w + x - drag.x)); f.h = Math.max(10, Math.round(drag.h + y - drag.y)); }
   for (const k of ["x","y","w","h"]) $("p_" + k).value = f[k];
   redraw();
 });
 $("ov").addEventListener("pointerup", () => { if (drag) { drag = null; saveTpl(); } });
 addEventListener("keydown", e => {
-  if (!S.sel || !$("edit").classList.contains("on") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (!S.ms.size || !$("edit").classList.contains("on") || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && S.tpl) { e.preventDefault(); S.ms = new Set(S.tpl.fields); S.sel = S.tpl.fields.at(-1); loadTplUI(); redraw(); return; }
   const d = e.shiftKey ? 10 : 1, m = {ArrowLeft: ["x", -d], ArrowRight: ["x", d], ArrowUp: ["y", -d], ArrowDown: ["y", d]}[e.key];
-  if (m) { e.preventDefault(); S.sel[m[0]] += m[1]; $("p_" + m[0]).value = S.sel[m[0]]; saveTpl(); redraw(); }
+  if (m) { e.preventDefault(); for (const g of S.ms) g[m[0]] += m[1]; if (S.sel) $("p_" + m[0]).value = S.sel[m[0]]; saveTpl(); redraw(); }
 });
+
+/* ============ Align ============ */
+function refreshAlignTargets() {
+  const t = S.tpl, sel = $("alTarget"), cur = sel.value;
+  sel.innerHTML = `<option value="bg">พื้นหลัง (BG) / กรอบป้าย</option><option value="sel">กรอบรวมของชิ้นที่เลือก</option>` +
+    (t ? `<optgroup label="วัตถุอ้างอิง (ไม่ขยับ)">${t.fields.map(f => `<option value="${f.id}">${icon(f)}${esc(f.name)}</option>`).join("")}</optgroup>` : "");
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
+function alignOp(op) {
+  const T = S.tpl; if (!T || !S.ms.size) return toast("เลือกวัตถุบนป้ายก่อน (Shift/Ctrl+คลิก เลือกหลายชิ้น)");
+  const v = $("alTarget").value, all = [...S.ms];
+  const ref = v !== "bg" && v !== "sel" ? T.fields.find(f => f.id === v) : null, moving = ref ? all.filter(f => f !== ref) : all;
+  if (!moving.length) return toast("ชิ้นที่เลือกคือวัตถุอ้างอิงเอง — เลือกชิ้นอื่นเพิ่ม");
+  const bounds = a => ({l: Math.min(...a.map(f => f.x)), t: Math.min(...a.map(f => f.y)), r: Math.max(...a.map(f => f.x + f.w)), b: Math.max(...a.map(f => f.y + f.h))});
+  if (op === "dh" || op === "dv") {
+    if (all.length < 3) return toast("กระจายระยะห่างต้องเลือกอย่างน้อย 3 ชิ้น");
+    const H = op === "dh", k = H ? "x" : "y", z = H ? "w" : "h", sorted = [...all].sort((a, b) => a[k] - b[k]), bb = bounds(all);
+    const span = H ? bb.r - bb.l : bb.b - bb.t, gap = (span - sorted.reduce((n, f) => n + f[z], 0)) / (sorted.length - 1);
+    let pos = H ? bb.l : bb.t; for (const f of sorted) { f[k] = Math.round(pos); pos += f[z] + gap; }
+  } else {
+    if (v === "sel" && all.length < 2) return toast("กรอบรวม: ต้องเลือกอย่างน้อย 2 ชิ้น");
+    const r = v === "bg" ? {l: 0, t: 0, r: T.width, b: T.height} : v === "sel" ? bounds(all) : {l: ref.x, t: ref.y, r: ref.x + ref.w, b: ref.y + ref.h};
+    for (const f of moving) {
+      if (op === "l") f.x = r.l; else if (op === "r") f.x = r.r - f.w; else if (op === "ch") f.x = Math.round((r.l + r.r) / 2 - f.w / 2);
+      else if (op === "t") f.y = r.t; else if (op === "b") f.y = r.b - f.h; else if (op === "cv") f.y = Math.round((r.t + r.b) / 2 - f.h / 2);
+      else if (op === "sw") { f.w = Math.max(1, r.r - r.l); if (v === "bg") f.x = 0; }
+      else if (op === "sh") { f.h = Math.max(1, r.b - r.t); if (v === "bg") f.y = 0; }
+      if (v === "sel" && (op === "sw" || op === "sh")) { const p = S.sel; if (p) { f.w = op === "sw" ? p.w : f.w; f.h = op === "sh" ? p.h : f.h; } }
+    }
+  }
+  const f = S.sel; if (f) for (const k of ["x","y","w","h"]) $("p_" + k).value = f[k];
+  saveTpl(); redraw();
+}
+document.querySelectorAll("[data-al]").forEach(b => b.onclick = () => alignOp(b.dataset.al));
+$("aAll").onclick = () => { if (S.tpl?.fields.length) { S.ms = new Set(S.tpl.fields); S.sel = S.tpl.fields.at(-1); loadTplUI(); redraw(); } };
 
 /* resize template */
 $("bResize").onclick = () => {
@@ -12924,9 +12976,9 @@ async function refreshTemplates(selectId) {
   const want = selectId ?? S.tpl?.id;
   S.tpl = list.find(t => t.id === want) || list[0] || null;
   if (S.tpl) $("tplSel").value = S.tpl.id;
-  S.sel = null; await loadRecs(); loadTplUI(); redraw(); renderTable(); refreshExport();
+  selectOnly(null); await loadRecs(); loadTplUI(); redraw(); renderTable(); refreshExport();
 }
-$("tplSel").onchange = async e => { S.tpl = await DB.get("templates", +e.target.value); S.sel = null; S.selRows.clear(); await loadRecs(); loadTplUI(); redraw(); renderTable(); refreshExport(); };
+$("tplSel").onchange = async e => { S.tpl = await DB.get("templates", +e.target.value); selectOnly(null); S.selRows.clear(); await loadRecs(); loadTplUI(); redraw(); renderTable(); refreshExport(); };
 async function loadRecs() { S.recs = S.tpl ? (await DB.byTid(S.tpl.id)).sort((a, b) => a.id - b.id) : []; }
 const PRESETS = {"บัตรพนักงาน CR80 แนวตั้ง (54×86)": [54, 86], "บัตรพนักงาน CR80 แนวนอน (86×54)": [86, 54], "ป้ายชื่อ 90×60": [90, 60], "ป้ายชื่อ 100×70": [100, 70], "A6 (105×148)": [105, 148], "กำหนดเอง": [60, 90]};
 $("bNew").onclick = () => dialog(`
